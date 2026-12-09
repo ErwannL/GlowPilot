@@ -70,7 +70,7 @@ export function NoyauCard() {
               <Toggle on={!!n?.musicSync} onChange={(musicSync) => store.saveHubNoyau({ musicSync })} />
             </label>
             <label className="flex items-center justify-between gap-3">
-              <span><b className="text-white/85">Colours from the genre</b><span className="block text-xs text-white/45">Uses the genre Noyau gives each song: red/white for metal, neon for electro, warm and slow for classical, blue and soft for chill… Your colours below are used when the genre is unknown.{n?.genreColors && n.playing && <> Now: <b className="text-white/70">{n.genre ?? 'unknown genre'}</b>.</>}</span></span>
+              <span><b className="text-white/85">Colours from the genre</b><span className="block text-xs text-white/45">Uses the genre Noyau gives each song (Shatta, Bouyon, Dancehall, Électro, Séga, Variété, Anime, Rap…). Songs without beats (YouTube) still pulse, at the genre's typical tempo. Your colours below are used when the genre is unknown.{n?.genreColors && n.playing && <> Now: <b className="text-white/70">{n.genre ?? 'unknown genre'}</b>.</>}</span></span>
               <Toggle on={!!n?.genreColors} onChange={(genreColors) => store.saveHubNoyau({ genreColors })} />
             </label>
             <Field label="Colours (one per beat, in turn)">

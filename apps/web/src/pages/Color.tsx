@@ -13,7 +13,7 @@ export function ColorPage() {
   const light = useStore((s) => s.snapshot.light);
   const device = useStore((s) => s.device);
   const remote = useStore((s) => s.mode === 'remote' && !s.hub);
-  const saved = useStore((s) => s.settings.savedColors) ?? NO_COLORS;
+  const saved = useStore((s) => (s.hub ? s.hubSavedColors : s.settings.savedColors)) ?? NO_COLORS;
   const [color, setColor] = useState<RGB>(light.color);
   const [hex, setHex] = useState(rgbToHex(light.color));
   const [kelvin, setKelvin] = useState(3200);
@@ -41,14 +41,14 @@ export function ColorPage() {
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-medium text-white/70">My colours</span>
               <Button variant="soft" disabled={saved.includes(rgbToHex(color))}
-                onClick={() => store.updateSettings({ savedColors: [rgbToHex(color), ...saved].slice(0, 24) })}>★ Save this colour</Button>
+                onClick={() => store.saveColors([rgbToHex(color), ...saved].slice(0, 24))}>★ Save this colour</Button>
             </div>
             {saved.length === 0
               ? <p className="text-xs text-white/40">Save the colours you use often to find them here in one tap.</p>
               : <div className="flex flex-wrap gap-2">{saved.map((p) => (
                   <span key={p} className="group relative">
                     <Swatch color={p} active={p === rgbToHex(color)} onClick={() => send(hexToRgb(p)!)} />
-                    <button title="Remove" onClick={() => store.updateSettings({ savedColors: saved.filter((x) => x !== p) })}
+                    <button title="Remove" onClick={() => store.saveColors(saved.filter((x) => x !== p))}
                       className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-[10px] leading-none text-white/70 hover:text-white">×</button>
                   </span>
                 ))}</div>}

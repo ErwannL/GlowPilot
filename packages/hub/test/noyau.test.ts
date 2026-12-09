@@ -89,3 +89,50 @@ test('off without settings; pulses at the bpm when beats are missing; reports HT
   sync.stop();
   server.close();
 });
+
+test('genre palettes: French Noyau genres, accents and case ignored', async () => {
+  const { paletteForGenre } = await import('../src/noyauMusic');
+  assert.equal(paletteForGenre('Électro')?.name, 'Électro');
+  assert.equal(paletteForGenre('SHATTA')?.bpm, 95);
+  assert.equal(paletteForGenre('Dancehall')?.name, 'Dancehall');
+  assert.equal(paletteForGenre('Bouyon')?.name, 'Bouyon');
+  assert.equal(paletteForGenre('Séga')?.name, 'Séga');
+  assert.equal(paletteForGenre('Variété')?.name, 'Variété');
+  assert.equal(paletteForGenre('Anime')?.name, 'Anime');
+  assert.equal(paletteForGenre('Pop')?.name, 'Pop');
+  assert.equal(paletteForGenre(null), null);
+  assert.equal(paletteForGenre('Inconnu'), null);
+});
+
+test('YouTube track (no beats): genre from the track list, pulse at the genre tempo', async () => {
+  let sse: http.ServerResponse | null = null;
+  const seen: string[] = [];
+  const server = http.createServer((req, res) => {
+    seen.push(req.url ?? '');
+    if (req.url === '/api/music/playback/events') { res.writeHead(200, { 'content-type': 'text/event-stream' }); sse = res; return; }
+    if (req.url === '/api/music/tracks') return res.end(JSON.stringify([{ id: 3, genre: 'Shatta' }, { id: 4, genre: null }]));
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as { port: number }).port;
+  const frames: { r: number; g: number; b: number }[] = [];
+  const sync = new NoyauMusicSync(
+    () => ({ url: `http://127.0.0.1:${port}`, token: 'tok', musicSync: true, colors: ['#0000ff'], target: 'all', genreColors: true }),
+    () => {}, (c) => frames.push(c), () => {},
+  );
+  sync.restart();
+  for (let i = 0; i < 50 && !sse; i++) await new Promise((r) => setTimeout(r, 20));
+  sse!.write(`data: ${JSON.stringify({ queue: [3], queue_index: 0, position_seconds: 0, playing: true, server_time: 0 })}\n\n`);
+  for (let i = 0; i < 50 && sync.genre == null; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sync.genre, 'Shatta');
+  assert.ok(!seen.includes('/api/music/tracks/3'), 'no per-track route');
+  frames.length = 0;
+  await new Promise((r) => setTimeout(r, 1400));
+  // Shatta palette (red first), not the user's blue; brightness moves (pulses at ~95 BPM).
+  assert.ok(frames.some((f) => f.r > 0 && f.b === 0));
+  const lv = frames.map((f) => f.r + f.g + f.b);
+  assert.ok(Math.max(...lv) > Math.min(...lv) * 2);
+  sync.stop();
+  sse!.end();
+  server.close();
+});

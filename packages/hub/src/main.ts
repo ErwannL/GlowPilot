@@ -36,6 +36,8 @@ interface HubState {
   overrideMinutes: number;
   /** Noyau Musique: follow its playback and pulse the lights on the beats. */
   noyau: NoyauSettings | null;
+  /** Colours saved from the Color page: one list on the hub, shared by every paired phone/PC. */
+  savedColors: string[];
 }
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -49,9 +51,10 @@ function loadState(): HubState {
       rules: s.rules ?? EXAMPLE_RULES.map((r) => ({ ...r, id: newId('rule') })),
       schedules: s.schedules ?? [],
       noyau: s.noyau ?? null,
+      savedColors: s.savedColors ?? [],
     };
   } catch {
-    return { devices: [], groups: [], scenes: mergeScenes([]), rules: EXAMPLE_RULES.map((r) => ({ ...r, id: newId('rule') })), schedules: [], looks: {}, overrideMinutes: 30, noyau: null };
+    return { devices: [], groups: [], scenes: mergeScenes([]), rules: EXAMPLE_RULES.map((r) => ({ ...r, id: newId('rule') })), schedules: [], looks: {}, overrideMinutes: 30, noyau: null, savedColors: [] };
   }
 }
 const mergeScenes = (user: Scene[]) => [...BUILTIN_SCENES.map((b) => user.find((u) => u.id === b.id) ?? b), ...user.filter((u) => !BUILTIN_SCENES.some((b) => b.id === u.id))];
@@ -178,6 +181,7 @@ function remoteState(): RemoteState & Record<string, unknown> {
     // Never send the Noyau token back to clients.
     noyau: state.noyau ? { url: state.noyau.url, musicSync: state.noyau.musicSync, colors: state.noyau.colors, target: state.noyau.target, genreColors: !!state.noyau.genreColors, genre: music.genre, hasToken: !!state.noyau.token, status: music.status, playing: music.active } : null,
     scanning,
+    savedColors: state.savedColors,
   };
 }
 
@@ -196,7 +200,8 @@ type HubMessage = ClientMessage
   | { t: 'renameLight'; id: string; alias: string }
   | { t: 'setCalibration'; id: string; calibration: Calibration }
   | { t: 'connectLight'; id: string }
-  | { t: 'saveNoyau'; noyau: Partial<NoyauSettings> };
+  | { t: 'saveNoyau'; noyau: Partial<NoyauSettings> }
+  | { t: 'saveColors'; colors: string[] };
 
 let lastScan: { id: string; name: string; rssi?: number }[] = [];
 /** A client that took the lights over: the hub does not connect while it holds them. */
@@ -291,6 +296,10 @@ async function onMessage(client: string, m: HubMessage) {
       // An empty token field keeps the stored token (clients never see it).
       state.noyau = { ...prev, ...m.noyau, token: m.noyau.token ? m.noyau.token : prev.token };
       music.restart();
+      break;
+    }
+    case 'saveColors': {
+      state.savedColors = (Array.isArray(m.colors) ? m.colors : []).filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).filter((c, i, a) => a.indexOf(c) === i).slice(0, 24);
       break;
     }
     case 'requestOwnership': {

@@ -162,6 +162,8 @@ export interface UIState {
   hubScan: { id: string; name: string; rssi?: number }[];
   hubScanning: boolean;
   /** Hub ↔ Noyau Musique settings as reported by the hub (the token itself never leaves the hub). */
+  /** Hub: saved colours shared by every device (null when not on a hub). */
+  hubSavedColors: string[] | null;
   hubNoyau: { url: string; musicSync: boolean; colors: string[]; target: string; genreColors?: boolean; genre?: string | null; hasToken: boolean; status: string; playing: boolean } | null;
   /** Android: next ring of the phone's alarm clock, and when the phone will run a light alarm. */
   phoneAlarm: { systemAt: number | null; systemApp?: string | null; nextAt: number | null; exact: boolean } | null;
@@ -451,6 +453,7 @@ class Store {
       hubScan: [],
       hubScanning: false,
       hubNoyau: null,
+      hubSavedColors: null,
       phoneAlarm: null,
       paused: null,
     };
@@ -684,6 +687,14 @@ class Store {
 
   saveHubNoyau(noyau: Partial<{ url: string; token: string; musicSync: boolean; colors: string[]; target: string; genreColors: boolean }>) {
     this.sendRemote({ t: 'saveNoyau', noyau } as unknown as ClientMessage);
+  }
+
+  /** Saved colours: on the hub when there is one (same list on phone and PC), else on this device. */
+  saveColors(colors: string[]) {
+    if (this.state.hub) {
+      this.set({ hubSavedColors: colors });
+      this.sendRemote({ t: 'saveColors', colors } as unknown as ClientMessage);
+    } else this.updateSettings({ savedColors: colors });
   }
 
   hubAddLight(id: string, name: string) {
@@ -1329,6 +1340,7 @@ class Store {
           hubScan: (r as { scan?: UIState['hubScan'] }).scan ?? [],
           hubScanning: !!(r as { scanning?: boolean }).scanning,
           hubNoyau: (r as { noyau?: UIState['hubNoyau'] }).noyau ?? null,
+          hubSavedColors: (r as { savedColors?: string[] }).savedColors ?? null,
         });
         this.refresh();
       }
