@@ -176,7 +176,7 @@ function remoteState(): RemoteState & Record<string, unknown> {
     /** Last scan: controllers seen nearby and not added yet (the user picks one). */
     scan: lastScan.filter((d) => !lights.some((l) => l.device.id === d.id)),
     // Never send the Noyau token back to clients.
-    noyau: state.noyau ? { url: state.noyau.url, musicSync: state.noyau.musicSync, colors: state.noyau.colors, target: state.noyau.target, hasToken: !!state.noyau.token, status: music.status, playing: music.active } : null,
+    noyau: state.noyau ? { url: state.noyau.url, musicSync: state.noyau.musicSync, colors: state.noyau.colors, target: state.noyau.target, genreColors: !!state.noyau.genreColors, genre: music.genre, hasToken: !!state.noyau.token, status: music.status, playing: music.active } : null,
     scanning,
   };
 }

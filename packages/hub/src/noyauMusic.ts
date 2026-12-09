@@ -12,6 +12,28 @@ export interface NoyauSettings {
   colors: string[];
   /** 'all' or a group id. */
   target: string;
+  /** Pick the colours (and pulse softness) from the track's genre in Noyau; `colors` when the genre is unknown. */
+  genreColors?: boolean;
+}
+
+/** Genre keyword → palette. First match wins, so specific genres come before broad ones. `decay`: pulse length (s). */
+export const GENRE_PALETTES: { match: RegExp; name: string; colors: string[]; decay: number }[] = [
+  { match: /metal|hardcore|punk|grunge/i, name: 'Metal', colors: ['#ff0000', '#ff3c00', '#ffffff'], decay: 0.08 },
+  { match: /techno|trance|house|electro|edm|dubstep|drum|dnb|club|dance/i, name: 'Electro', colors: ['#00e5ff', '#ff00aa', '#8000ff', '#00ff40'], decay: 0.09 },
+  { match: /rap|hip.?hop|trap|drill|grime/i, name: 'Rap', colors: ['#ffc400', '#8000ff', '#ff0040'], decay: 0.12 },
+  { match: /reggae|dub|ska|afro|latin|salsa|reggaeton|dancehall/i, name: 'Reggae / Latin', colors: ['#00ff40', '#ffc400', '#ff2000'], decay: 0.14 },
+  { match: /r.?n.?b|soul|funk|disco/i, name: 'Soul / Funk', colors: ['#ff00aa', '#ff6a00', '#a000ff'], decay: 0.14 },
+  { match: /jazz|blues/i, name: 'Jazz', colors: ['#0040ff', '#ff8c1a', '#6a00ff'], decay: 0.25 },
+  { match: /classi|orchestr|opera|baroque|piano/i, name: 'Classical', colors: ['#ffb070', '#ffe0b0', '#ff9040'], decay: 0.4 },
+  { match: /ambient|chill|lo.?fi|downtempo|new age|sleep/i, name: 'Chill', colors: ['#0080ff', '#00c8c8', '#6040ff'], decay: 0.45 },
+  { match: /folk|country|acoustic|singer/i, name: 'Folk', colors: ['#ff8020', '#ffc060', '#60c020'], decay: 0.3 },
+  { match: /rock|indie|alternative/i, name: 'Rock', colors: ['#ff2000', '#ff8000', '#0040ff'], decay: 0.1 },
+  { match: /pop|k-?pop|variet|chanson/i, name: 'Pop', colors: ['#ff40c0', '#00e5ff', '#ffe000'], decay: 0.12 },
+];
+
+export function paletteForGenre(genre: string | null | undefined) {
+  if (!genre) return null;
+  return GENRE_PALETTES.find((p) => p.match.test(genre)) ?? null;
 }
 
 interface Playback {
@@ -37,6 +59,8 @@ export class NoyauMusicSync {
   private beatIndex = 0;
   private lastBeatAt = -1;
   private colorIndex = 0;
+  /** Genre of the current track, from Noyau (null if unknown). */
+  genre: string | null = null;
   active = false;
   status = 'off';
 
@@ -51,6 +75,7 @@ export class NoyauMusicSync {
 
   restart() {
     this.stop();
+    this.trackId = null; // reload beats/genre for the current song with the new settings
     const s = this.settings();
     if (!s?.musicSync || !s.url || !s.token) { this.status = 'off'; return; }
     void this.listen(s);
@@ -115,7 +140,8 @@ export class NoyauMusicSync {
       this.energy = [];
       this.bpm = 120;
       this.beatIndex = 0;
-      if (id != null) void this.loadBeats(id, s);
+      this.genre = null;
+      if (id != null) { void this.loadBeats(id, s); if (s.genreColors) void this.loadGenre(id, s); }
     }
     this.setActive(!!p.playing);
   }
@@ -132,6 +158,38 @@ export class NoyauMusicSync {
       this.log(`noyau: track ${id}, ${this.beats.length} beats, ${this.bpm} bpm`);
     } catch (e) {
       this.log(`noyau: no beats for track ${id} (${(e as Error).message}), pulsing at ${this.bpm} bpm`);
+    }
+  }
+
+  /** The track's genre: GET /api/music/tracks/{id}, else found in the track list. */
+  private async loadGenre(id: number, s: NoyauSettings) {
+    const base = s.url.replace(/\/$/, '');
+    const h = { Authorization: `Bearer ${s.token}` };
+    const pick = (t: unknown): string | null => {
+      if (!t || typeof t !== 'object') return null;
+      const o = t as Record<string, unknown>;
+      const g = o.genre ?? o.genres ?? o.style;
+      if (Array.isArray(g)) return g.filter((x) => typeof x === 'string').join(', ') || null;
+      return typeof g === 'string' && g.trim() ? g.trim() : null;
+    };
+    try {
+      let genre: string | null = null;
+      const r = await fetch(`${base}/api/music/tracks/${id}`, { headers: h });
+      if (r.ok) genre = pick(await r.json());
+      if (!genre) {
+        const l = await fetch(`${base}/api/music/tracks`, { headers: h });
+        if (l.ok) {
+          const j = (await l.json()) as unknown;
+          const list = Array.isArray(j) ? j : ((j as { tracks?: unknown[]; items?: unknown[] })?.tracks ?? (j as { items?: unknown[] })?.items ?? []);
+          genre = pick(list.find((t) => Number((t as { id?: unknown })?.id) === id));
+        }
+      }
+      if (this.trackId !== id) return;
+      this.genre = genre;
+      const p = paletteForGenre(genre);
+      this.log(`noyau: track ${id} genre ${genre ?? 'unknown'} → ${p ? p.name : 'your colours'}`);
+    } catch (e) {
+      this.log(`noyau: no genre for track ${id} (${(e as Error).message})`);
     }
   }
 
@@ -154,7 +212,9 @@ export class NoyauMusicSync {
   private frame() {
     const s = this.settings();
     if (!s) return;
-    const colors = (s.colors.length ? s.colors : ['#8b5cf6', '#f97316']).map(hex);
+    const pal = s.genreColors ? paletteForGenre(this.genre) : null;
+    const colors = (pal?.colors ?? (s.colors.length ? s.colors : ['#8b5cf6', '#f97316'])).map(hex);
+    const decay = pal?.decay ?? 0.12;
     const pos = this.position();
     let sinceBeat: number;
     if (this.beats.length) {
@@ -172,7 +232,7 @@ export class NoyauMusicSync {
     // Loudness here (Noyau samples it every 0.5 s); without data, full strength.
     const e = this.energy.length ? (this.energy[Math.min(this.energy.length - 1, Math.max(0, Math.round(pos / 0.5)))]?.[1] ?? 1) : 1;
     const peak = 0.45 + 0.55 * Math.max(0, Math.min(1, e));
-    const level = sinceBeat < 0 ? 0.2 : 0.2 + (peak - 0.2) * Math.exp(-sinceBeat / 0.12);
+    const level = sinceBeat < 0 ? 0.2 : 0.2 + (peak - 0.2) * Math.exp(-sinceBeat / decay);
     const c = colors[this.colorIndex % colors.length];
     this.render({ r: Math.round(c.r * level), g: Math.round(c.g * level), b: Math.round(c.b * level) });
   }

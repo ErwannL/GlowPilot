@@ -6,12 +6,14 @@ import {
 import { store, useStore } from '../store';
 import { Button, Card, ColorWheel, inputCls, PageHeader, Slider, Swatch } from '../components/ui';
 
+const NO_COLORS: string[] = [];
 const PRESETS = ['#ff0000', '#ff6a00', '#ffc400', '#00ff40', '#00e5ff', '#0040ff', '#8000ff', '#ff00aa', '#ffffff', '#ffb070'];
 
 export function ColorPage() {
   const light = useStore((s) => s.snapshot.light);
   const device = useStore((s) => s.device);
   const remote = useStore((s) => s.mode === 'remote' && !s.hub);
+  const saved = useStore((s) => s.settings.savedColors) ?? NO_COLORS;
   const [color, setColor] = useState<RGB>(light.color);
   const [hex, setHex] = useState(rgbToHex(light.color));
   const [kelvin, setKelvin] = useState(3200);
@@ -35,6 +37,22 @@ export function ColorPage() {
               onChange={(e) => { setHex(e.target.value); const c = hexToRgb(e.target.value); if (c && /^#?[0-9a-f]{6}$/i.test(e.target.value)) send(c); }} />
           </div>
           <div className="mt-4 flex flex-wrap gap-2">{PRESETS.map((p) => <Swatch key={p} color={p} active={p === rgbToHex(color)} onClick={() => send(hexToRgb(p)!)} />)}</div>
+          <div className="mt-5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-medium text-white/70">My colours</span>
+              <Button variant="soft" disabled={saved.includes(rgbToHex(color))}
+                onClick={() => store.updateSettings({ savedColors: [rgbToHex(color), ...saved].slice(0, 24) })}>★ Save this colour</Button>
+            </div>
+            {saved.length === 0
+              ? <p className="text-xs text-white/40">Save the colours you use often to find them here in one tap.</p>
+              : <div className="flex flex-wrap gap-2">{saved.map((p) => (
+                  <span key={p} className="group relative">
+                    <Swatch color={p} active={p === rgbToHex(color)} onClick={() => send(hexToRgb(p)!)} />
+                    <button title="Remove" onClick={() => store.updateSettings({ savedColors: saved.filter((x) => x !== p) })}
+                      className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/80 text-[10px] leading-none text-white/70 hover:text-white">×</button>
+                  </span>
+                ))}</div>}
+          </div>
         </Card>
 
         <div className="space-y-5">

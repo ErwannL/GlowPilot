@@ -69,6 +69,10 @@ export function NoyauCard() {
               <span><b className="text-white/85">Lights follow Noyau Musique</b><span className="block text-xs text-white/45">While a song plays in Noyau, the lights pulse on its beats; your scene comes back when it stops. YouTube songs: no rhythm (Noyau can't analyse them).</span></span>
               <Toggle on={!!n?.musicSync} onChange={(musicSync) => store.saveHubNoyau({ musicSync })} />
             </label>
+            <label className="flex items-center justify-between gap-3">
+              <span><b className="text-white/85">Colours from the genre</b><span className="block text-xs text-white/45">Uses the genre Noyau gives each song: red/white for metal, neon for electro, warm and slow for classical, blue and soft for chill… Your colours below are used when the genre is unknown.{n?.genreColors && n.playing && <> Now: <b className="text-white/70">{n.genre ?? 'unknown genre'}</b>.</>}</span></span>
+              <Toggle on={!!n?.genreColors} onChange={(genreColors) => store.saveHubNoyau({ genreColors })} />
+            </label>
             <Field label="Colours (one per beat, in turn)">
               <div className="flex flex-wrap items-center gap-2">
                 {colors.map((c, i) => <Swatch key={i} color={c} onClick={() => colors.length > 1 && store.saveHubNoyau({ colors: colors.filter((_, j) => j !== i) })} />)}

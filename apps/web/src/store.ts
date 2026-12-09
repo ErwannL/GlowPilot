@@ -116,6 +116,8 @@ export interface Settings {
   quickScenes?: string[];
   /** Buttons in "Quick actions" on Home (ids, see components/QuickActions.tsx), in order. This device only. */
   quickActions?: string[];
+  /** Colours saved from the Color page (hex), newest first. */
+  savedColors?: string[];
   automationEnabled: boolean;
   onboarded: boolean;
 }
@@ -160,7 +162,7 @@ export interface UIState {
   hubScan: { id: string; name: string; rssi?: number }[];
   hubScanning: boolean;
   /** Hub ↔ Noyau Musique settings as reported by the hub (the token itself never leaves the hub). */
-  hubNoyau: { url: string; musicSync: boolean; colors: string[]; target: string; hasToken: boolean; status: string; playing: boolean } | null;
+  hubNoyau: { url: string; musicSync: boolean; colors: string[]; target: string; genreColors?: boolean; genre?: string | null; hasToken: boolean; status: string; playing: boolean } | null;
   /** Android: next ring of the phone's alarm clock, and when the phone will run a light alarm. */
   phoneAlarm: { systemAt: number | null; systemApp?: string | null; nextAt: number | null; exact: boolean } | null;
   /** When the user last pressed "Take control" here (other GlowPilots see it and let go). */
@@ -680,7 +682,7 @@ class Store {
     this.set({ hubScanning: true });
   }
 
-  saveHubNoyau(noyau: Partial<{ url: string; token: string; musicSync: boolean; colors: string[]; target: string }>) {
+  saveHubNoyau(noyau: Partial<{ url: string; token: string; musicSync: boolean; colors: string[]; target: string; genreColors: boolean }>) {
     this.sendRemote({ t: 'saveNoyau', noyau } as unknown as ClientMessage);
   }
 
